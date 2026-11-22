@@ -1229,6 +1229,250 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+x' -ScriptBlock {
     Invoke-NumberDelta -1
 }
 
+function Convert-PrefixLengthToIPv4Mask {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(0, 32)]
+        [int]$PrefixLength
+    )
+
+    $bytes = for ($i = 0; $i -lt 4; $i++) {
+        $bits = [Math]::Min([Math]::Max($PrefixLength - ($i * 8), 0), 8)
+
+        if ($bits -eq 0) {
+            0
+        } elseif ($bits -eq 8) {
+            255
+        } else {
+            256 - [Math]::Pow(2, 8 - $bits)
+        }
+    }
+
+    return ($bytes -join ".")
+}
+
+function Test-IPv6GlobalUnicast {
+    param([string]$Address)
+
+    try {
+        $ip = [System.Net.IPAddress]::Parse(($Address -split "%")[0])
+        $bytes = $ip.GetAddressBytes()
+
+        # IPv6 Global Unicast = 2000::/3
+        return (($bytes[0] -band 0xE0) -eq 0x20)
+    } catch {
+        return $false
+    }
+}
+
+function Test-IPv6LinkLocal {
+    param([string]$Address)
+
+    try {
+        $ip = [System.Net.IPAddress]::Parse(($Address -split "%")[0])
+        return $ip.IsIPv6LinkLocal
+    } catch {
+        return $false
+    }
+}
+
+function Convert-DmtfDateTime {
+    param([string]$DmtfDateTime)
+
+    if ([string]::IsNullOrWhiteSpace($DmtfDateTime)) {
+        return $null
+    }
+
+    try {
+        return [System.Management.ManagementDateTimeConverter]::ToDateTime($DmtfDateTime)
+    } catch {
+        return $null
+    }
+}
+
+function Get-DropcheckInterface {
+    param(
+        [string]$Interface = "Ethernet0"
+    )
+
+    $adapter = Get-NetAdapter -Name $Interface -ErrorAction Stop
+    $ifIndex = $adapter.ifIndex
+
+    $ipv4If = Get-NetIPInterface `
+        -InterfaceIndex $ifIndex `
+        -AddressFamily IPv4 `
+        -ErrorAction SilentlyContinue
+
+    $ipv4Mode = if ($ipv4If.Dhcp -eq "Enabled") {
+        "DHCP"
+    } else {
+        "Static"
+    }
+
+    $ipv4Addrs = Get-NetIPAddress `
+        -InterfaceIndex $ifIndex `
+        -AddressFamily IPv4 `
+        -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.IPAddress -ne "127.0.0.1"
+        }
+
+    $ipv4AddressText = if ($ipv4Addrs) {
+        ($ipv4Addrs | ForEach-Object {
+            "$($_.IPAddress)/$($_.PrefixLength)"
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv4MaskText = if ($ipv4Addrs) {
+        ($ipv4Addrs | ForEach-Object {
+            $mask = Convert-PrefixLengthToIPv4Mask $_.PrefixLength
+            "$mask /$($_.PrefixLength)"
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv4DefaultRoute = Get-NetRoute `
+        -InterfaceIndex $ifIndex `
+        -AddressFamily IPv4 `
+        -DestinationPrefix "0.0.0.0/0" `
+        -ErrorAction SilentlyContinue |
+        Sort-Object RouteMetric |
+        Select-Object -First 1
+
+    $ipv4DefaultGateway = if ($ipv4DefaultRoute) {
+        $ipv4DefaultRoute.NextHop
+    } else {
+        "-"
+    }
+
+    $macColon = $adapter.MacAddress -replace "-", ":"
+
+    $wmi = Get-CimInstance Win32_NetworkAdapterConfiguration `
+        -Filter "IPEnabled = TRUE" |
+        Where-Object {
+            $_.InterfaceIndex -eq $ifIndex -or $_.MACAddress -eq $macColon
+        } |
+        Select-Object -First 1
+
+    $leaseObtained = $null
+    $leaseExpires = $null
+    $leaseRemaining = "-"
+
+    if ($ipv4Mode -eq "DHCP" -and $wmi) {
+        $leaseObtained = Convert-DmtfDateTime $wmi.DHCPLeaseObtained
+        $leaseExpires = Convert-DmtfDateTime $wmi.DHCPLeaseExpires
+
+        if ($leaseExpires) {
+            $remaining = $leaseExpires - (Get-Date)
+            if ($remaining.TotalSeconds -gt 0) {
+                $leaseRemaining = "{0:dd\.hh\:mm\:ss}" -f $remaining
+            } else {
+                $leaseRemaining = "expired"
+            }
+        }
+    }
+
+    $ipv6Addrs = Get-NetIPAddress `
+        -InterfaceIndex $ifIndex `
+        -AddressFamily IPv6 `
+        -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.IPAddress -ne "::1"
+        }
+
+    $ipv6Gua = $ipv6Addrs |
+        Where-Object {
+            Test-IPv6GlobalUnicast $_.IPAddress
+        }
+
+    $ipv6LinkLocal = $ipv6Addrs |
+        Where-Object {
+            Test-IPv6LinkLocal $_.IPAddress
+        }
+
+    $ipv6GuaAddressText = if ($ipv6Gua) {
+        ($ipv6Gua | ForEach-Object {
+            "$($_.IPAddress)/$($_.PrefixLength)"
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv6GuaPrefixText = if ($ipv6Gua) {
+        ($ipv6Gua | ForEach-Object {
+            $_.PrefixLength
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv6LinkLocalAddressText = if ($ipv6LinkLocal) {
+        ($ipv6LinkLocal | ForEach-Object {
+            "$($_.IPAddress)/$($_.PrefixLength)"
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv6LinkLocalPrefixText = if ($ipv6LinkLocal) {
+        ($ipv6LinkLocal | ForEach-Object {
+            $_.PrefixLength
+        }) -join ", "
+    } else {
+        "-"
+    }
+
+    $ipv6DefaultRoute = Get-NetRoute `
+        -InterfaceIndex $ifIndex `
+        -AddressFamily IPv6 `
+        -DestinationPrefix "::/0" `
+        -ErrorAction SilentlyContinue |
+        Sort-Object RouteMetric |
+        Select-Object -First 1
+
+    if ($ipv6DefaultRoute) {
+        $ipv6Gw = $ipv6DefaultRoute.NextHop
+
+        $ipv6GwScope = if (Test-IPv6GlobalUnicast $ipv6Gw) {
+            "GlobalUnicast"
+        } elseif (Test-IPv6LinkLocal $ipv6Gw) {
+            "LinkLocal"
+        } else {
+            "Other"
+        }
+
+        $ipv6DefaultGatewayText = "$ipv6Gw ($ipv6GwScope)"
+    } else {
+        $ipv6DefaultGatewayText = "-"
+    }
+
+    [pscustomobject][ordered]@{
+        Interface                         = $adapter.Name
+        InterfaceIndex                    = $ifIndex
+        Status                            = $adapter.Status
+        LinkSpeed                         = $adapter.LinkSpeed
+        MacAddress                        = $adapter.MacAddress
+
+        IPv4Mode                          = $ipv4Mode
+        IPv4Address                       = $ipv4AddressText
+        IPv4Mask                          = $ipv4MaskText
+        IPv4DefaultGateway                = $ipv4DefaultGateway
+
+        IPv4DhcpLeaseObtained             = if ($leaseObtained) { $leaseObtained } else { "-" }
+        IPv4DhcpLeaseExpires              = if ($leaseExpires) { $leaseExpires } else { "-" }
+        IPv4DhcpLeaseRemaining            = $leaseRemaining
+
+        IPv6GlobalUnicastAddress          = $ipv6GuaAddressText
+        IPv6GlobalUnicastPrefixLength     = $ipv6GuaPrefixText
+        IPv6LinkLocalAddress              = $ipv6LinkLocalAddressText
+        IPv6LinkLocalPrefixLength         = $ipv6LinkLocalPrefixText
+        IPv6DefaultGateway                = $ipv6DefaultGatewayText
+    }
+}
+
 # Activate Starship.
 $ENV:STARSHIP_CONFIG = "$HOME\dotfiles\src\starship\starship.toml"
 Invoke-Expression (&starship init powershell)
