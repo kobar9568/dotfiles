@@ -517,7 +517,14 @@ function dpsleep() {
 
 # Cisco風にIPアドレス設定
 function ip() {
-    $Interface = "Ethernet1"
+    #$Interface = "Ethernet1"
+    $Interface = "Ethernet0"
+    $Adapter = Get-NetAdapter -Name $Interface -ErrorAction Stop
+
+    if ($Adapter.Status -ne "Up") {
+        Write-Warning "Interface $Interface is not link-up. Status=$($Adapter.Status). IP setting may not be applied as expected."
+    }
+
     if ($args.Length -eq 4) {
         # ip addr {IP} {Subnet} {D/G}
         $SubnetOct = $args[2] -split "\."
@@ -532,19 +539,49 @@ function ip() {
             }
         }
         $CIDR = [String]$intCIDR
+        Write-Output "ip: Set interface $Interface as Static IP."
         sudo netsh interface ip set address $Interface static $args[1] $args[2] $args[3]
         #(sudo Get-NetAdapter -Name $Interface | Remove-NetIPAddress -confirm:$false) -and (sudo Get-NetAdapter -Name $Interface | Set-NetIPAddress -AddressFamily IPv4 -IPAddress $args[1] -PrefixLength $CIDR) -and (sudo Restart-NetAdapter -Name $Interface)
     } elseif ($args.Length -eq 2) {
         # ip addr dhcp
+        Write-Output "ip: Set interface $Interface as DHCP Client."
         sudo netsh interface ip set address $Interface dhcp
     } else {
         Write-Output "ip: Invalid input."
     }
 }
 
+# For STM Dropcheck
+function vlan() {
+    #$Interface = "Ethernet1"
+    $Interface = "Ethernet0"
+    $vlanid = $args[0]
+
+    if ($vlanid -eq "get") {
+        Get-NetAdapterAdvancedProperty -Name "Ethernet0" | ? { $_.DisplayName -like "*VLAN*" } | ft DisplayName, DisplayValue, RegistryKeyword, RegistryValue
+    }
+
+    if ($vlanid -eq 0) {
+        Write-Output "vlan: Set interface $interface as Untagged."
+        sudo Remove-NetAdapterAdvancedProperty `
+        -Name "Ethernet0" `
+        -RegistryKeyword "RegVlanID"
+        vlan get
+    }
+
+    $ErrorActionPreference = "SilentlyContinue"
+    $vlanid = [int]$vlanid
+    if ($vlanid -ge 1 -and $vlanid -le 4094) {
+        Write-Output "vlan: Set interface $interface as Tagged VLAN$vlanid."
+        sudo Set-NetAdapterAdvancedProperty -Name "Ethernet0" -DisplayName "VLAN ID" -DisplayValue "$vlanid"
+        vlan get
+    }
+}
+
 # Cisco風にshow
 function show() {
-    $Interface = "Ethernet1"
+    #$Interface = "Ethernet1"
+    $Interface = "Ethernet0"
     if ($args[0] -eq "ip") {
         if ($args[1] -eq "route") {
             route print
