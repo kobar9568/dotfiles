@@ -21,7 +21,23 @@ Param (
             "COM13",
             "COM14",
             "COM15",
-            "COM16"
+            "COM16",
+            "COM17",
+            "COM18",
+            "COM19",
+            "COM20",
+            "COM21",
+            "COM22",
+            "COM23",
+            "COM24",
+            "COM25",
+            "COM26",
+            "COM27",
+            "COM28",
+            "COM29",
+            "COM30",
+            "COM31",
+            "COM32"
         )
     ][String]$Port = "COM3",
     [
