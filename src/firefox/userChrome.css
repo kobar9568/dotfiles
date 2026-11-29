@@ -235,3 +235,8 @@
   min-width: 1px !important;
   min-height: 1px !important;
 }
+
+/* Search and manage tabs ボタンを隠す */
+#alltabs-button {
+  display: none !important;
+}
