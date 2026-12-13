@@ -63,10 +63,18 @@ New-Item -Value "$PSScriptRoot\src\TVTest\BonDriver_Mirakurun.ini" -Path "C:\Por
 New-Item "~\AppData\Roaming\Mozilla\Firefox\Profiles\jdfy07tv.default-release\chrome\" -ItemType Directory
 New-Item -Value "$PSScriptRoot\src\firefox\userChrome.css" -Path "~\AppData\Roaming\Mozilla\Firefox\Profiles\jdfy07tv.default-release\chrome\" -Name "userChrome.css" -ItemType SymbolicLink
 New-Item -Value "$PSScriptRoot\src\firefox\user.js" -Path "~\AppData\Roaming\Mozilla\Firefox\Profiles\jdfy07tv.default-release\" -Name "user.js" -ItemType SymbolicLink
+New-Item "C:\Program Files\Mozilla Firefox\defaults\pref\" -ItemType Directory
+New-Item -Value "$PSScriptRoot\src\firefox\autoconfig.js" -Path "C:\Program Files\Mozilla Firefox\defaults\pref\" -Name "autoconfig.js" -ItemType SymbolicLink
+New-Item "C:\Program Files\Mozilla Firefox\" -ItemType Directory
+New-Item -Value "$PSScriptRoot\src\firefox\mozilla.cfg" -Path "C:\Program Files\Mozilla Firefox\" -Name "mozilla.cfg" -ItemType SymbolicLink
 # Firefox Beta config
 New-Item "~\AppData\Roaming\Mozilla\Firefox\Profiles\o3wy33o1.default-beta\chrome\" -ItemType Directory
 New-Item -Value "$PSScriptRoot\src\firefox\userChrome.css" -Path "~\AppData\Roaming\Mozilla\Firefox\Profiles\o3wy33o1.default-beta\chrome\" -Name "userChrome.css" -ItemType SymbolicLink
 New-Item -Value "$PSScriptRoot\src\firefox\user.js" -Path "~\AppData\Roaming\Mozilla\Firefox\Profiles\o3wy33o1.default-beta\" -Name "user.js" -ItemType SymbolicLink
+New-Item "C:\Program Files\Mozilla Firefox Beta\defaults\pref\" -ItemType Directory
+New-Item -Value "$PSScriptRoot\src\firefox\autoconfig.js" -Path "C:\Program Files\Mozilla Firefox Beta\defaults\pref\" -Name "autoconfig.js" -ItemType SymbolicLink
+New-Item "C:\Program Files\Mozilla Firefox Beta\" -ItemType Directory
+New-Item -Value "$PSScriptRoot\src\firefox\mozilla.cfg" -Path "C:\Program Files\Mozilla Firefox Beta\" -Name "mozilla.cfg" -ItemType SymbolicLink
 
 # Set Environment variables.
 
